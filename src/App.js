@@ -1,25 +1,46 @@
-import logo from './logo.svg';
-import './App.css';
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './components/admin/Toast';
+import './styles/global.css';
+import Splash from './pages/Splash';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import Home from './pages/Home';
+import Browse from './pages/Browse';
+import ResourceDetails from './pages/ResourceDetails';
+import MyBookings from './pages/MyBookings';
+import AdminDashboard from './pages/AdminDashboard';
+import ManageResources from './pages/admin/ManageResources';
+import ManageUsers from './pages/admin/ManageUsers';
+import ManageBookings from './pages/admin/ManageBookings';
+import Navbar from './components/common/Navbar';
 
 function App() {
-  return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
-    </div>
-  );
+    return (
+        <AuthProvider>
+            <ToastProvider>
+                <Router>
+                    <Routes>
+                        <Route path="/" element={<Splash />} />
+                        <Route path="/login" element={<Login />} />
+                        <Route path="/register" element={<Register />} />
+                        <Route path="/forgot-password" element={<ForgotPassword />} />
+                        <Route path="/home" element={<><Navbar /><Home /></>} />
+                        <Route path="/browse" element={<><Navbar /><Browse /></>} />
+                        <Route path="/resource/:id" element={<><Navbar /><ResourceDetails /></>} />
+                        <Route path="/my-bookings" element={<><Navbar /><MyBookings /></>} />
+                        <Route path="/admin" element={<><Navbar /><AdminDashboard /></>} />
+                        <Route path="/admin/resources" element={<><Navbar /><ManageResources /></>} />
+                        <Route path="/admin/users" element={<><Navbar /><ManageUsers /></>} />
+                        <Route path="/admin/bookings" element={<><Navbar /><ManageBookings /></>} />
+                        <Route path="*" element={<Navigate to="/" />} />
+                    </Routes>
+                </Router>
+            </ToastProvider>
+        </AuthProvider>
+    );
 }
 
 export default App;
