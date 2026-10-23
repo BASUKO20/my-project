@@ -131,7 +131,7 @@ export default function ManageResources() {
                 ...formData,
                 quantity: parseInt(formData.quantity),
                 available_quantity: parseInt(formData.available_quantity),
-                category_id: formData.category_id || null,
+                category_id: formData.category_id ? parseInt(formData.category_id) : null,
             };
 
             if (showEditModal) {
