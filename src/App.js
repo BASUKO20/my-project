@@ -11,12 +11,14 @@ import Home from './pages/Home';
 import Browse from './pages/Browse';
 import ResourceDetails from './pages/ResourceDetails';
 import MyBookings from './pages/MyBookings';
+import Notifications from './pages/Notifications';
 import AdminDashboard from './pages/AdminDashboard';
 import ManageResources from './pages/admin/ManageResources';
 import ManageUsers from './pages/admin/ManageUsers';
 import ManageBookings from './pages/admin/ManageBookings';
 import ManageStudyRooms from './pages/admin/ManageStudyRooms';
 import ManageCategories from './pages/admin/ManageCategories';
+import SendNotification from './pages/admin/SendNotification';
 import Navbar from './components/common/Navbar';
 
 function App() {
@@ -33,12 +35,14 @@ function App() {
                         <Route path="/browse" element={<><Navbar /><Browse /></>} />
                         <Route path="/resource/:id" element={<><Navbar /><ResourceDetails /></>} />
                         <Route path="/my-bookings" element={<><Navbar /><MyBookings /></>} />
+                        <Route path="/notifications" element={<><Navbar /><Notifications /></>} />
                         <Route path="/admin" element={<><Navbar /><AdminDashboard /></>} />
                         <Route path="/admin/resources" element={<><Navbar /><ManageResources /></>} />
                         <Route path="/admin/users" element={<><Navbar /><ManageUsers /></>} />
                         <Route path="/admin/bookings" element={<><Navbar /><ManageBookings /></>} />
                         <Route path="/admin/study-rooms" element={<><Navbar /><ManageStudyRooms /></>} />
                         <Route path="/admin/categories" element={<><Navbar /><ManageCategories /></>} />
+                        <Route path="/admin/notifications" element={<><Navbar /><SendNotification /></>} />
                         <Route path="*" element={<Navigate to="/" />} />
                     </Routes>
                 </Router>

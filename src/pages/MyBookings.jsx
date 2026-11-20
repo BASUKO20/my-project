@@ -246,6 +246,7 @@ export default function MyBookings() {
 
                 <div style={styles.filters}>
                     {['all', 'PENDING', 'APPROVED', 'COMPLETED', 'CANCELLED', 'REJECTED'].map((status) => (
+
                         <button
                             key={status}
                             style={{
@@ -274,7 +275,11 @@ export default function MyBookings() {
                                         {booking.booking_type === 'RESOURCE' ? '📚' : '🏠'} {booking.booking_type}
                                     </div>
                                     <div style={styles.bookingMeta}>
-                                        📅 {formatDate(booking.start_time)} - {formatDate(booking.end_time)}
+                                        🕐 Start: {formatDate(booking.start_time)}
+                                    </div>
+                                    <div style={styles.bookingMeta}>
+                                        {booking.booking_type === 'RESOURCE' ? '📅 Return Date: ' : '🕑 End Time: '}
+                                        {formatDate(booking.end_time)}
                                     </div>
                                     {booking.purpose && (
                                         <div style={styles.bookingDetails}>
@@ -297,7 +302,7 @@ export default function MyBookings() {
                                 
                                 <div>
                                     <div style={styles.actions}>
-                                        {booking.status === 'PENDING' && (
+                                        {(booking.status === 'PENDING' || booking.status === 'APPROVED') && (
                                             <button
                                                 style={styles.cancelBtn}
                                                 onClick={() => handleCancel(booking)}

@@ -239,6 +239,11 @@ export default function AdminDashboard() {
                             <div style={styles.actionTitle}>Resource Categories</div>
                             <div style={styles.actionDesc}>Organize resources by categories</div>
                         </Link>
+                        <Link to="/admin/notifications" style={styles.actionCard}>
+                            <div style={styles.actionIcon}>📣</div>
+                            <div style={styles.actionTitle}>Send Notification</div>
+                            <div style={styles.actionDesc}>Message students or faculty in-app</div>
+                        </Link>
                     </div>
                 </div>
             </div>

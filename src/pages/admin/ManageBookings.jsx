@@ -49,7 +49,7 @@ export default function ManageBookings() {
                     booking_type: booking.booking_type,
                     start_time: booking.start_time,
                     end_time: booking.end_time,
-                    status: 'CONFIRMED',
+                    status: 'APPROVED',
                     purpose: booking.purpose,
                     notes: booking.notes,
                 },
@@ -162,9 +162,10 @@ export default function ManageBookings() {
     const getStatusBadge = (status) => {
         const colors = {
             PENDING: '#F59E0B',
-            CONFIRMED: '#10B981',
+            APPROVED: '#10B981',
             COMPLETED: '#6B7280',
             CANCELLED: '#EF4444',
+            REJECTED: '#EF4444',
         };
         return (
             <span style={{
@@ -232,7 +233,7 @@ export default function ManageBookings() {
                             </button>
                         </>
                     )}
-                    {row.status === 'CONFIRMED' && (
+                    {row.status === 'APPROVED' && (
                         <button
                             style={{ ...styles.actionBtn, color: '#F59E0B' }}
                             onClick={() => handleCancel(row)}
@@ -266,9 +267,10 @@ export default function ManageBookings() {
     const statusOptions = [
         { value: 'all', label: 'All Status' },
         { value: 'PENDING', label: 'Pending' },
-        { value: 'CONFIRMED', label: 'Confirmed' },
+        { value: 'APPROVED', label: 'Approved' },
         { value: 'COMPLETED', label: 'Completed' },
         { value: 'CANCELLED', label: 'Cancelled' },
+        { value: 'REJECTED', label: 'Rejected' },
     ];
 
     const typeOptions = [

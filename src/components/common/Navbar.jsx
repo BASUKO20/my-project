@@ -1,11 +1,45 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { apiRequest } from '../../api';
 import AppLogo from './AppLogo';
 
 export default function Navbar() {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+    const [unreadCount, setUnreadCount] = useState(0);
+
+    useEffect(() => {
+        if (!user) {
+            setUnreadCount(0);
+            return undefined;
+        }
+
+        let active = true;
+
+        const loadUnread = async () => {
+            try {
+                const data = await apiRequest('notifications', 'list', {
+                    query: { user_id: user.user_id },
+                });
+                if (active) {
+                    setUnreadCount(
+                        (data || []).filter((item) => Number(item.is_read) === 0).length
+                    );
+                }
+            } catch {
+                if (active) setUnreadCount(0);
+            }
+        };
+
+        loadUnread();
+        const timer = setInterval(loadUnread, 60000);
+
+        return () => {
+            active = false;
+            clearInterval(timer);
+        };
+    }, [user]);
 
     const handleLogout = () => {
         logout();
@@ -71,6 +105,35 @@ export default function Navbar() {
             borderRadius: '6px',
             transition: 'all 0.2s',
         },
+        bellLink: {
+            position: 'relative',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textDecoration: 'none',
+            padding: '6px',
+            borderRadius: '6px',
+        },
+        bellIcon: {
+            fontSize: '18px',
+            lineHeight: 1,
+        },
+        bellBadge: {
+            position: 'absolute',
+            top: '-2px',
+            right: '-4px',
+            minWidth: '16px',
+            height: '16px',
+            padding: '0 4px',
+            borderRadius: '8px',
+            backgroundColor: '#EF4444',
+            color: 'white',
+            fontSize: '10px',
+            fontWeight: '700',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
         authLinks: {
             display: 'flex',
             gap: '12px',
@@ -123,6 +186,14 @@ export default function Navbar() {
                     )}
                 </div>
                 <div style={styles.right}>
+                    <Link to="/notifications" style={styles.bellLink} title="Notifications">
+                        <span style={styles.bellIcon}>🔔</span>
+                        {unreadCount > 0 && (
+                            <span style={styles.bellBadge}>
+                                {unreadCount > 99 ? '99+' : unreadCount}
+                            </span>
+                        )}
+                    </Link>
                     <span style={styles.userName}>👋 {user.first_name || 'User'}</span>
                     <span style={styles.userRole}>{user.role}</span>
                     <button onClick={handleLogout} style={styles.logoutBtn}>

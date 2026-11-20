@@ -38,7 +38,10 @@ export default function Login() {
       justifyContent: 'center',
       alignItems: 'center',
       minHeight: '100vh',
-      background: '#F3F4F6',
+      backgroundImage: 'url(/login-bg.jpg)',
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat',
       padding: '20px',
     },
     card: {
@@ -62,10 +65,12 @@ export default function Login() {
       marginBottom: '4px',
     },
     subtitle: {
+      
       textAlign: 'center',
       fontSize: '14px',
       color: '#6B7280',
       marginBottom: '24px',
+      
     },
     error: {
       backgroundColor: '#FEE2E2',
