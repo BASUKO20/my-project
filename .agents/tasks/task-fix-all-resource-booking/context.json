@@ -1,0 +1,32 @@
+{
+  "project_type": "React web app (CRA) + Expo 57 / React Native mobile app + PHP REST API",
+  "language": "JavaScript (web), TypeScript (mobile), PHP (API)",
+  "build_system": "Web: react-scripts (CRA), no eject. Mobile: Expo SDK 57 with expo-router v3, TypeScript 6.x. API: plain PHP served by XAMPP.",
+  "test_framework": "None configured for web or mobile. Verification is build + tsc only.",
+  "build_command": "Web: `npm run build` (in Web_Version/). Mobile: `npx tsc --noEmit` (in Mobile_Version/).",
+  "test_command": "Web: `npm run build`. Mobile: `npx tsc --noEmit`.",
+  "verification_instructions": "1. cd to Web_Version/ and run `npm run build` — must exit 0 with no errors. 2. cd to Mobile_Version/ and run `npx tsc --noEmit` — must exit 0 with no TypeScript errors.",
+  "snapshot_or_generated_files": null,
+  "environment_constraints": "XAMPP serves the PHP API at http://localhost/Resource%20Booking/APIs/api.php. Mobile package.json does NOT include @react-native-community/datetimepicker — do NOT add or use it (requires native rebuild). Expo version is 57 (SDK 57). Always read https://docs.expo.dev/versions/v54.0.0/ for Expo API reference before writing mobile code.",
+  "contribution_requirements": "Mobile_Version/AGENTS.md: 'Read the exact versioned docs at https://docs.expo.dev/versions/v54.0.0/ before writing any code.'",
+  "key_patterns": "Web: all pages use inline style objects (no CSS classes), AuthContext via useAuth(), apiRequest(table, action, options) from src/api.js returns result.data directly. Mobile: StyleSheet.create pattern, colors from constants/colors.ts (dark theme), api.* methods from services/api.ts return { success, data/resources/bookings, error }. Notifications fields: notification_id, user_id, booking_id, title, message, is_read (0/1 int), created_at.",
+  "relevant_files": [
+    "Web_Version/src/App.js",
+    "Web_Version/src/api.js",
+    "Web_Version/src/context/AuthContext.jsx",
+    "Web_Version/src/components/common/Navbar.jsx",
+    "Web_Version/src/pages/Home.jsx",
+    "Web_Version/src/pages/ForgotPassword.jsx",
+    "Web_Version/src/pages/Register.jsx",
+    "Web_Version/src/pages/MyBookings.jsx",
+    "Mobile_Version/app/(auth)/forgot-password.tsx",
+    "Mobile_Version/app/resource/[id].tsx",
+    "Mobile_Version/app/(tabs)/index.tsx",
+    "Mobile_Version/app/(tabs)/bookings.tsx",
+    "Mobile_Version/services/api.ts",
+    "Mobile_Version/constants/colors.ts",
+    "APIs/api.php",
+    "Functions/functions.php"
+  ],
+  "directory_structure": "Web_Version/src/pages/ — page components. Web_Version/src/components/common/ — Navbar, AppLogo. Web_Version/src/context/ — AuthContext. Mobile_Version/app/(tabs)/ — tab screens. Mobile_Version/app/(auth)/ — auth screens. Mobile_Version/app/resource/ — resource detail. Mobile_Version/services/ — api.ts. Mobile_Version/constants/ — colors.ts, config.ts. APIs/ — api.php REST entry point. Functions/ — functions.php CRUD helpers."
+}

@@ -1,0 +1,39 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Fix all Web_Version gaps: create Profile page, fix ForgotPassword (static message), add phone field to Register + AuthContext, fix MyBookings View Details expand/collapse, create Notifications page, and add Profile + Notifications nav links to Navbar. Independent of FEAT-002 (mobile).",
+  "status": "pending",
+  "steps": [
+    "1. Create Web_Version/src/pages/Profile.jsx. Import useAuth from '../context/AuthContext'. Show a centered card (max-width 600px, white bg, borderRadius 16px, boxShadow) with: user avatar placeholder (64px circle, initials), full name (first_name + last_name), email, student_faculty_id labeled 'Student/Faculty ID', phone (show 'Not provided' if empty), and role badge (EEF2FF bg, #4F46E5 text for ADMIN; same pattern for STUDENT). Use only inline styles — follow Home.jsx style object pattern. No CSS classes.",
+
+    "2. Add Profile route and import to Web_Version/src/App.js. Import Profile from './pages/Profile'. Add: <Route path=\"/profile\" element={<><Navbar /><Profile /></>} /> before the wildcard route.",
+
+    "3. Rewrite Web_Version/src/pages/ForgotPassword.jsx to static info screen. Remove: useState for email/submitted/error/loading, handleSubmit function, the <form> block, and the setTimeout. Keep: AppLogo import, useNavigate, Link, all existing styles object. Replace the conditional form/success section with a single static info card using styles.success: show a 📬 emoji, heading 'Contact Administrator', message 'To reset your password, please contact your system administrator.', support note 'Contact: support@institution.ac.ug', and a <Link to=\"/login\" style={styles.link}>Back to Login</Link>. Remove unused React imports (useState). Keep the back button at the top.",
+
+    "4. Add phone field to Web_Version/src/pages/Register.jsx. Add phone: '' to the formData initial state object. Add a new inputGroup div after the confirmPassword group with label 'Phone Number (Optional)' and a type='tel' TextInput using the same style pattern (onFocus/onBlur border color). Phone is optional so do NOT add it to the required-fields validation block. Pass phone: formData.phone as a 4th field in the register() call.",
+
+    "5. Update Web_Version/src/context/AuthContext.jsx register function. Add phone: userData.phone to the authRequest payload alongside first_name, last_name, email, password. The API register endpoint accepts but does not require phone, so this is additive only.",
+
+    "6. Fix Web_Version/src/pages/MyBookings.jsx View Details button. Add const [expandedId, setExpandedId] = useState(null) at the top of the component (import useState is already present). Add onClick to the 'View Details' button: onClick={() => setExpandedId(prev => prev === booking.booking_id ? null : booking.booking_id)}. Change button label to show 'Hide Details' when expandedId === booking.booking_id, else 'View Details'. After the closing </div> of styles.actions, add a conditional expanded panel: {expandedId === booking.booking_id && (<div style={expandedPanelStyle}>...</div>)} showing: Booking ID, Start Time (formatDate), End/Return Date (formatDate), Purpose (or 'N/A'), Notes (or 'None'), Status. Add expandedPanelStyle as a const inside the render (not in the styles object): { borderTop: '1px solid #E5E7EB', paddingTop: '12px', marginTop: '8px', fontSize: '13px', color: '#374151', display: 'flex', flexDirection: 'column', gap: '4px' }.",
+
+    "7. Create Web_Version/src/pages/Notifications.jsx. Import useAuth, apiRequest, useState, useEffect. In useEffect fetch apiRequest('notifications', 'list') and filter results by n.user_id === user.user_id (compare as numbers: Number(n.user_id) === Number(user.user_id)). Store in notifications state. Show a page header '🔔 Notifications'. Map each notification as a white card (same border/borderRadius pattern as MyBookings): left blue dot (8x8, borderRadius 4, #4F46E5) if is_read == 0, bell 🔔 emoji, title (fontWeight 600), message text, timestamp via formatDate helper (copy from MyBookings). Show 'No notifications yet' empty state. Use only inline styles.",
+
+    "8. Add Notifications route to Web_Version/src/App.js. Import Notifications from './pages/Notifications'. Add: <Route path=\"/notifications\" element={<><Navbar /><Notifications /></>} /> before the wildcard.",
+
+    "9. Add Profile and Notifications nav links to Web_Version/src/components/common/Navbar.jsx. In the logged-in left nav, after the <Link to=\"/my-bookings\"> line, add: <Link to=\"/notifications\" style={styles.navLink}>Notifications</Link> and <Link to=\"/profile\" style={styles.navLink}>Profile</Link>. These use the existing styles.navLink style — no new styles needed."
+  ],
+  "acceptance_criteria": [
+    "Navigating to /profile renders a card with user details (name, email, student_faculty_id, role badge).",
+    "Navigating to /forgot-password shows the static admin contact message with no form and no submit button.",
+    "The Register form has a Phone Number field; submitting registers without phone still works (optional field).",
+    "Clicking 'View Details' on a booking card in MyBookings expands an inline panel with booking details; clicking again collapses it.",
+    "Navigating to /notifications renders a list of notifications filtered to the current user, or the empty state if none.",
+    "The Navbar left nav contains Notifications and Profile links for logged-in users.",
+    "npm run build in Web_Version/ exits 0 with no errors."
+  ],
+  "verification": [
+    "cd 'c:\\xampp\\htdocs\\Resource Booking\\Web_Version' && npm run build"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

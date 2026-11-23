@@ -548,6 +548,254 @@ function DeleteNotification($notification_id)
 }
 
 
+/**
+ * Get every notification belonging to one user, newest first.
+ */
+function GetNotificationsByUserId($user_id)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT * FROM notifications
+            WHERE user_id = ?
+            ORDER BY created_at DESC, notification_id DESC";
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return [];
+    }
+
+    mysqli_stmt_bind_param($stmt, "i", $user_id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
+    $data = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $data[] = $row;
+    }
+
+    mysqli_free_result($result);
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $data;
+}
+
+
+/**
+ * Count unread notifications for a user.
+ */
+function GetUnreadNotificationCount($user_id)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT COUNT(*) AS unread FROM notifications
+            WHERE user_id = ? AND is_read = 0";
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return 0;
+    }
+
+    mysqli_stmt_bind_param($stmt, "i", $user_id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+
+    mysqli_free_result($result);
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return (int)($row["unread"] ?? 0);
+}
+
+
+/**
+ * Mark a single notification as read. Scoped to the owner so a user
+ * cannot mark somebody else's notification.
+ */
+function MarkNotificationAsRead($notification_id, $user_id)
+{
+    $conn = DBconnections();
+
+    $sql = "UPDATE notifications
+            SET is_read = 1
+            WHERE notification_id = ? AND user_id = ?";
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return false;
+    }
+
+    mysqli_stmt_bind_param($stmt, "ii", $notification_id, $user_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+
+/**
+ * Mark every notification of a user as read.
+ */
+function MarkAllNotificationsAsRead($user_id)
+{
+    $conn = DBconnections();
+
+    $sql = "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0";
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return false;
+    }
+
+    mysqli_stmt_bind_param($stmt, "i", $user_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+
+/**
+ * Find the user IDs that should receive a broadcast message.
+ * Optionally restrict to one role and/or exclude the sender.
+ */
+function GetNotificationRecipientIds($role = null, $exclude_user_id = null)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT user_id FROM users WHERE status = 'ACTIVE'";
+    $types = "";
+    $params = [];
+
+    if ($role !== null) {
+        $sql .= " AND role = ?";
+        $types .= "s";
+        $params[] = $role;
+    }
+
+    if ($exclude_user_id !== null) {
+        $sql .= " AND user_id != ?";
+        $types .= "i";
+        $params[] = (int)$exclude_user_id;
+    }
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return [];
+    }
+
+    if ($types !== "") {
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+    }
+
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
+    $ids = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $ids[] = (int)$row["user_id"];
+    }
+
+    mysqli_free_result($result);
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $ids;
+}
+
+
+/**
+ * Create the same notification for a list of users.
+ * Returns the number of notifications created.
+ */
+function CreateBroadcastNotifications($user_ids, $title, $message, $booking_id = null)
+{
+    $created = 0;
+
+    foreach ($user_ids as $user_id) {
+        $id = CreateNotification((int)$user_id, $booking_id, $title, $message, 0);
+        if ($id !== false) {
+            $created++;
+        }
+    }
+
+    return $created;
+}
+
+
+/**
+ * Human readable notification title/message for a booking status change.
+ */
+function GetBookingStatusNotificationText($booking, $status, $note = null)
+{
+    $typeLabel = ($booking["booking_type"] === "STUDY_ROOM")
+        ? "study room booking"
+        : "resource booking";
+
+    $start = strtotime($booking["start_time"]);
+    $when = $start ? date("D, M j Y g:i A", $start) : $booking["start_time"];
+
+    $titles = [
+        "PENDING"   => "Booking Submitted",
+        "APPROVED"  => "Booking Approved",
+        "REJECTED"  => "Booking Rejected",
+        "CANCELLED" => "Booking Cancelled",
+        "COMPLETED" => "Booking Completed",
+    ];
+
+    $messages = [
+        "PENDING"   => "Your {$typeLabel} for {$when} has been received and is waiting for approval.",
+        "APPROVED"  => "Good news! Your {$typeLabel} for {$when} has been approved.",
+        "REJECTED"  => "Unfortunately your {$typeLabel} for {$when} was not approved.",
+        "CANCELLED" => "Your {$typeLabel} for {$when} has been cancelled.",
+        "COMPLETED" => "Your {$typeLabel} for {$when} has been marked as completed.",
+    ];
+
+    $title = $titles[$status] ?? "Booking Update";
+    $message = $messages[$status] ?? "Your {$typeLabel} for {$when} was updated to {$status}.";
+
+    if ($note !== null && trim($note) !== "") {
+        $message .= " " . trim($note);
+    }
+
+    return ["title" => $title, "message" => $message];
+}
+
+
+/**
+ * Create a notification for the owner of a booking after a status change.
+ */
+function NotifyBookingStatus($booking_id, $status, $note = null)
+{
+    $booking = GetBookingById($booking_id);
+
+    if (!$booking) {
+        return false;
+    }
+
+    $text = GetBookingStatusNotificationText($booking, $status, $note);
+
+    return CreateNotification(
+        (int)$booking["user_id"],
+        (int)$booking_id,
+        $text["title"],
+        $text["message"],
+        0
+    );
+}
+
+
 // ============================================================================
 // 4. PAYMENTS CRUD
 // ============================================================================
@@ -1439,6 +1687,34 @@ function UpdateUser(
 }
 
 
+function SetUserStatus($user_id, $status)
+{
+    $allowed = ["ACTIVE", "INACTIVE", "SUSPENDED"];
+
+    if (!in_array($status, $allowed, true)) {
+        return false;
+    }
+
+    $conn = DBconnections();
+
+    $sql = "UPDATE users SET status = ? WHERE user_id = ?";
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return false;
+    }
+
+    mysqli_stmt_bind_param($stmt, "si", $status, $user_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+
 function DeleteUser($user_id)
 {
     $conn = DBconnections();
@@ -1830,6 +2106,784 @@ function AdminCheckRoomConflict($room_id, $start_time, $end_time, $exclude_booki
     mysqli_close($conn);
 
     return $conflicts;
+}
+
+
+// ============================================================================
+// 11. ADMIN FEATURE TABLES
+//     book_requests, messages, issued_books, return_requests
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Shared helpers
+// ----------------------------------------------------------------------------
+
+/**
+ * Move a resource's available stock by $delta, clamped to 0..quantity.
+ * Keeps the AVAILABLE/UNAVAILABLE status in sync without touching a
+ * manual MAINTENANCE status.
+ */
+function AdjustResourceAvailability($resource_id, $delta)
+{
+    $conn = DBconnections();
+
+    $sql = "UPDATE resources
+            SET available_quantity = LEAST(quantity, GREATEST(0, available_quantity + (?)))
+            WHERE resource_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        mysqli_close($conn);
+        return false;
+    }
+
+    mysqli_stmt_bind_param($stmt, "ii", $delta, $resource_id);
+    $success = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+
+    if ($success) {
+        $sql = "UPDATE resources
+                SET status = CASE
+                    WHEN available_quantity <= 0 THEN 'UNAVAILABLE'
+                    ELSE 'AVAILABLE'
+                END
+                WHERE resource_id = ?
+                  AND status IN ('AVAILABLE', 'UNAVAILABLE')";
+
+        $stmt = mysqli_prepare($conn, $sql);
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, "i", $resource_id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
+    }
+
+    mysqli_close($conn);
+
+    return $success;
+}
+
+function NotifyBookRequestStatus($request_id, $status, $note = null)
+{
+    $request = GetBookRequestById($request_id);
+
+    if (!$request) {
+        return false;
+    }
+
+    $title = $request["title"];
+
+    $titles = [
+        "APPROVED"  => "Book Request Approved",
+        "REJECTED"  => "Book Request Declined",
+        "FULFILLED" => "Book Request Ready",
+    ];
+
+    $messages = [
+        "APPROVED"  => "Your request for \"{$title}\" was approved. We will let you know as soon as it is available.",
+        "REJECTED"  => "Unfortunately your request for \"{$title}\" was declined.",
+        "FULFILLED" => "Good news! \"{$title}\" is now available in the catalogue.",
+    ];
+
+    if (!isset($titles[$status])) {
+        return false;
+    }
+
+    $body = $messages[$status];
+
+    if ($note !== null && trim($note) !== "") {
+        $body .= " Note from the library: " . trim($note);
+    }
+
+    return CreateNotification((int)$request["user_id"], null, $titles[$status], $body, 0);
+}
+
+function NotifyMessageReceived($message_id)
+{
+    $message = GetMessageById($message_id);
+
+    if (!$message) {
+        return false;
+    }
+
+    $preview = trim($message["body"]);
+    if (strlen($preview) > 120) {
+        $preview = substr($preview, 0, 117) . "...";
+    }
+
+    return CreateNotification(
+        (int)$message["recipient_id"],
+        null,
+        "New Message: " . $message["subject"],
+        $message["sender_name"] . " sent you a message. " . $preview,
+        0
+    );
+}
+
+function NotifyBookIssued($issue_id)
+{
+    $issue = GetIssuedBookById($issue_id);
+
+    if (!$issue) {
+        return false;
+    }
+
+    $due = date("D, M j Y", strtotime($issue["due_date"]));
+
+    return CreateNotification(
+        (int)$issue["user_id"],
+        null,
+        "Book Issued",
+        "\"{$issue["resource_title"]}\" has been issued to you. Please return it by {$due}.",
+        0
+    );
+}
+
+function NotifyReturnRequestStatus($request_id, $status, $note = null)
+{
+    $request = GetReturnRequestById($request_id);
+
+    if (!$request) {
+        return false;
+    }
+
+    $titles = [
+        "APPROVED"  => "Return Request Approved",
+        "REJECTED"  => "Return Request Declined",
+        "COMPLETED" => "Return Confirmed",
+    ];
+
+    $title = $request["resource_title"];
+
+    $messages = [
+        "APPROVED"  => "Your return of \"{$title}\" has been approved. Please hand it in at the desk.",
+        "REJECTED"  => "Your return request for \"{$title}\" was declined.",
+        "COMPLETED" => "\"{$title}\" has been checked back in. Thank you!",
+    ];
+
+    if (!isset($titles[$status])) {
+        return false;
+    }
+
+    $body = $messages[$status];
+
+    if ($note !== null && trim($note) !== "") {
+        $body .= " " . trim($note);
+    }
+
+    return CreateNotification((int)$request["user_id"], null, $titles[$status], $body, 0);
+}
+
+// ----------------------------------------------------------------------------
+// BOOK_REQUESTS CRUD
+// ----------------------------------------------------------------------------
+
+function CreateBookRequest($user_id, $title, $author = null, $isbn = null, $reason = null, $status = "PENDING")
+{
+    $conn = DBconnections();
+
+    $sql = "INSERT INTO book_requests (user_id, title, author, isbn, reason, status)
+            VALUES (?, ?, ?, ?, ?, ?)";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    mysqli_stmt_bind_param($stmt, "isssss", $user_id, $title, $author, $isbn, $reason, $status);
+    $success = mysqli_stmt_execute($stmt);
+    $id = $success ? mysqli_insert_id($conn) : false;
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $id;
+}
+
+function GetAllBookRequests($user_id = null)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT br.*,
+                   CONCAT(u.first_name, ' ', u.last_name) AS student_name,
+                   u.email AS student_email
+            FROM book_requests br
+            JOIN users u ON u.user_id = br.user_id";
+
+    if ($user_id !== null) {
+        $sql .= " WHERE br.user_id = ?";
+    }
+
+    $sql .= " ORDER BY br.request_id DESC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if ($user_id !== null) {
+        mysqli_stmt_bind_param($stmt, "i", $user_id);
+    }
+
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
+    $data = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $data[] = $row;
+    }
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $data;
+}
+
+function GetBookRequestById($request_id)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT br.*,
+                   CONCAT(u.first_name, ' ', u.last_name) AS student_name,
+                   u.email AS student_email
+            FROM book_requests br
+            JOIN users u ON u.user_id = br.user_id
+            WHERE br.request_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "i", $request_id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $row ?: null;
+}
+
+function UpdateBookRequest($request_id, $status, $admin_notes = null)
+{
+    $conn = DBconnections();
+
+    $sql = "UPDATE book_requests
+            SET status = ?, admin_notes = ?
+            WHERE request_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "ssi", $status, $admin_notes, $request_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+function DeleteBookRequest($request_id)
+{
+    $conn = DBconnections();
+
+    $stmt = mysqli_prepare($conn, "DELETE FROM book_requests WHERE request_id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $request_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+// ----------------------------------------------------------------------------
+// MESSAGES CRUD
+// ----------------------------------------------------------------------------
+
+function CreateMessage($sender_id, $recipient_id, $subject, $body, $is_read = 0)
+{
+    $conn = DBconnections();
+
+    $sql = "INSERT INTO messages (sender_id, recipient_id, subject, body, is_read)
+            VALUES (?, ?, ?, ?, ?)";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    mysqli_stmt_bind_param($stmt, "iissi", $sender_id, $recipient_id, $subject, $body, $is_read);
+    $success = mysqli_stmt_execute($stmt);
+    $id = $success ? mysqli_insert_id($conn) : false;
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    if ($id !== false) {
+        // Deliver it to the inbox the recipient actually reads.
+        NotifyMessageReceived((int)$id);
+    }
+
+    return $id;
+}
+
+function GetAllMessages($user_id = null)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT m.*,
+                   CONCAT(s.first_name, ' ', s.last_name) AS sender_name,
+                   s.email AS sender_email,
+                   CONCAT(r.first_name, ' ', r.last_name) AS recipient_name,
+                   r.email AS recipient_email
+            FROM messages m
+            JOIN users s ON s.user_id = m.sender_id
+            JOIN users r ON r.user_id = m.recipient_id";
+
+    if ($user_id !== null) {
+        $sql .= " WHERE m.sender_id = ? OR m.recipient_id = ?";
+    }
+
+    $sql .= " ORDER BY m.message_id DESC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if ($user_id !== null) {
+        mysqli_stmt_bind_param($stmt, "ii", $user_id, $user_id);
+    }
+
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
+    $data = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $data[] = $row;
+    }
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $data;
+}
+
+function GetMessageById($message_id)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT m.*,
+                   CONCAT(s.first_name, ' ', s.last_name) AS sender_name,
+                   CONCAT(r.first_name, ' ', r.last_name) AS recipient_name
+            FROM messages m
+            JOIN users s ON s.user_id = m.sender_id
+            JOIN users r ON r.user_id = m.recipient_id
+            WHERE m.message_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "i", $message_id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $row ?: null;
+}
+
+function UpdateMessage($message_id, $is_read)
+{
+    $conn = DBconnections();
+
+    $stmt = mysqli_prepare($conn, "UPDATE messages SET is_read = ? WHERE message_id = ?");
+    mysqli_stmt_bind_param($stmt, "ii", $is_read, $message_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+function DeleteMessage($message_id)
+{
+    $conn = DBconnections();
+
+    $stmt = mysqli_prepare($conn, "DELETE FROM messages WHERE message_id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $message_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
+}
+
+// ----------------------------------------------------------------------------
+// ISSUED_BOOKS CRUD (loan ledger)
+// ----------------------------------------------------------------------------
+
+function CreateIssuedBook(
+    $user_id,
+    $resource_id,
+    $issue_date,
+    $due_date,
+    $quantity = 1,
+    $issued_by = null,
+    $notes = null
+) {
+    $conn = DBconnections();
+
+    // Reserve the copies first; the WHERE clause makes this atomic so two
+    // concurrent issues cannot hand out the same last copy.
+    $sql = "UPDATE resources
+            SET available_quantity = available_quantity - ?
+            WHERE resource_id = ? AND available_quantity >= ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "iii", $quantity, $resource_id, $quantity);
+    mysqli_stmt_execute($stmt);
+    $reserved = mysqli_stmt_affected_rows($stmt) > 0;
+    mysqli_stmt_close($stmt);
+
+    if (!$reserved) {
+        mysqli_close($conn);
+        return false;
+    }
+
+    $sql = "INSERT INTO issued_books
+                (user_id, resource_id, quantity, issue_date, due_date, status, issued_by, notes)
+            VALUES (?, ?, ?, ?, ?, 'ISSUED', ?, ?)";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param(
+        $stmt,
+        "iiissis",
+        $user_id,
+        $resource_id,
+        $quantity,
+        $issue_date,
+        $due_date,
+        $issued_by,
+        $notes
+    );
+    $success = mysqli_stmt_execute($stmt);
+    $id = $success ? mysqli_insert_id($conn) : false;
+
+    mysqli_stmt_close($stmt);
+
+    if (!$success) {
+        // Give the copies back, otherwise they leak out of the catalogue.
+        AdjustResourceAvailability($resource_id, $quantity);
+        mysqli_close($conn);
+        return false;
+    }
+
+    mysqli_close($conn);
+
+    AdjustResourceAvailability($resource_id, 0);
+
+    return $id;
+}
+
+function GetAllIssuedBooks($user_id = null)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT ib.issue_id,
+                   ib.user_id,
+                   ib.resource_id,
+                   ib.quantity,
+                   ib.issue_date,
+                   ib.due_date,
+                   ib.returned_at,
+                   ib.issued_by,
+                   ib.notes,
+                   ib.created_at,
+                   CONCAT(u.first_name, ' ', u.last_name) AS user_name,
+                   u.email AS user_email,
+                   r.title AS resource_title,
+                   CASE
+                       WHEN ib.status = 'ISSUED' AND ib.due_date < CURDATE() THEN 'OVERDUE'
+                       ELSE ib.status
+                   END AS status
+            FROM issued_books ib
+            JOIN users u ON u.user_id = ib.user_id
+            JOIN resources r ON r.resource_id = ib.resource_id";
+
+    if ($user_id !== null) {
+        $sql .= " WHERE ib.user_id = ?";
+    }
+
+    $sql .= " ORDER BY ib.issue_id DESC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if ($user_id !== null) {
+        mysqli_stmt_bind_param($stmt, "i", $user_id);
+    }
+
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
+    $data = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $data[] = $row;
+    }
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $data;
+}
+
+function GetIssuedBookById($issue_id)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT ib.*,
+                   CONCAT(u.first_name, ' ', u.last_name) AS user_name,
+                   u.email AS user_email,
+                   r.title AS resource_title
+            FROM issued_books ib
+            JOIN users u ON u.user_id = ib.user_id
+            JOIN resources r ON r.resource_id = ib.resource_id
+            WHERE ib.issue_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "i", $issue_id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $row ?: null;
+}
+
+function UpdateIssuedBook($issue_id, $issue_date, $due_date, $status, $notes = null)
+{
+    $current = GetIssuedBookById($issue_id);
+
+    if (!$current) {
+        return false;
+    }
+
+    $wasReturned = $current["status"] === "RETURNED";
+    $nowReturned = $status === "RETURNED";
+
+    if ($nowReturned && !$wasReturned) {
+        $returnedAt = date("Y-m-d");
+    } elseif (!$nowReturned) {
+        $returnedAt = null;
+    } else {
+        $returnedAt = $current["returned_at"];
+    }
+
+    $conn = DBconnections();
+
+    $sql = "UPDATE issued_books
+            SET issue_date = ?, due_date = ?, status = ?, returned_at = ?, notes = ?
+            WHERE issue_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "sssssi", $issue_date, $due_date, $status, $returnedAt, $notes, $issue_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    if ($success && $nowReturned && !$wasReturned) {
+        AdjustResourceAvailability((int)$current["resource_id"], (int)$current["quantity"]);
+    } elseif ($success && $wasReturned && !$nowReturned) {
+        AdjustResourceAvailability((int)$current["resource_id"], -(int)$current["quantity"]);
+    }
+
+    return $success;
+}
+
+function MarkIssuedBookReturned($issue_id)
+{
+    $current = GetIssuedBookById($issue_id);
+
+    if (!$current || $current["status"] === "RETURNED") {
+        return false;
+    }
+
+    $conn = DBconnections();
+
+    $sql = "UPDATE issued_books
+            SET status = 'RETURNED', returned_at = CURDATE()
+            WHERE issue_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "i", $issue_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    if ($success) {
+        AdjustResourceAvailability((int)$current["resource_id"], (int)$current["quantity"]);
+    }
+
+    return $success;
+}
+
+function DeleteIssuedBook($issue_id)
+{
+    $current = GetIssuedBookById($issue_id);
+
+    if (!$current) {
+        return false;
+    }
+
+    $conn = DBconnections();
+
+    $stmt = mysqli_prepare($conn, "DELETE FROM issued_books WHERE issue_id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $issue_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    // Deleting a loan record must not silently consume a copy forever.
+    if ($success && $current["status"] !== "RETURNED") {
+        AdjustResourceAvailability((int)$current["resource_id"], (int)$current["quantity"]);
+    }
+
+    return $success;
+}
+
+// ----------------------------------------------------------------------------
+// RETURN_REQUESTS CRUD
+// ----------------------------------------------------------------------------
+
+function CreateReturnRequest($issue_id, $user_id, $requested_date = null, $reason = null, $status = "PENDING")
+{
+    $conn = DBconnections();
+
+    $sql = "INSERT INTO return_requests (issue_id, user_id, requested_date, reason, status)
+            VALUES (?, ?, ?, ?, ?)";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    mysqli_stmt_bind_param($stmt, "iisss", $issue_id, $user_id, $requested_date, $reason, $status);
+    $success = mysqli_stmt_execute($stmt);
+    $id = $success ? mysqli_insert_id($conn) : false;
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $id;
+}
+
+function GetAllReturnRequests($user_id = null)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT rr.*,
+                   CONCAT(u.first_name, ' ', u.last_name) AS student_name,
+                   u.email AS student_email,
+                   r.title AS resource_title,
+                   ib.issue_date,
+                   ib.due_date,
+                   ib.status AS issue_status
+            FROM return_requests rr
+            JOIN users u ON u.user_id = rr.user_id
+            JOIN issued_books ib ON ib.issue_id = rr.issue_id
+            JOIN resources r ON r.resource_id = ib.resource_id";
+
+    if ($user_id !== null) {
+        $sql .= " WHERE rr.user_id = ?";
+    }
+
+    $sql .= " ORDER BY rr.request_id DESC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if ($user_id !== null) {
+        mysqli_stmt_bind_param($stmt, "i", $user_id);
+    }
+
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
+    $data = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $data[] = $row;
+    }
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $data;
+}
+
+function GetReturnRequestById($request_id)
+{
+    $conn = DBconnections();
+
+    $sql = "SELECT rr.*,
+                   CONCAT(u.first_name, ' ', u.last_name) AS student_name,
+                   r.title AS resource_title,
+                   ib.issue_date,
+                   ib.due_date,
+                   ib.status AS issue_status
+            FROM return_requests rr
+            JOIN users u ON u.user_id = rr.user_id
+            JOIN issued_books ib ON ib.issue_id = rr.issue_id
+            JOIN resources r ON r.resource_id = ib.resource_id
+            WHERE rr.request_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "i", $request_id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $row ?: null;
+}
+
+function UpdateReturnRequest($request_id, $status, $admin_notes = null)
+{
+    $current = GetReturnRequestById($request_id);
+
+    if (!$current) {
+        return false;
+    }
+
+    $conn = DBconnections();
+
+    $sql = "UPDATE return_requests
+            SET status = ?, admin_notes = ?
+            WHERE request_id = ?";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, "ssi", $status, $admin_notes, $request_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    // Checking the book back in is what actually frees the copy, and only once.
+    if (
+        $success
+        && $status === "COMPLETED"
+        && $current["status"] !== "COMPLETED"
+        && $current["issue_status"] !== "RETURNED"
+    ) {
+        MarkIssuedBookReturned((int)$current["issue_id"]);
+    }
+
+    return $success;
+}
+
+function DeleteReturnRequest($request_id)
+{
+    $conn = DBconnections();
+
+    $stmt = mysqli_prepare($conn, "DELETE FROM return_requests WHERE request_id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $request_id);
+    $success = mysqli_stmt_execute($stmt);
+
+    mysqli_stmt_close($stmt);
+    mysqli_close($conn);
+
+    return $success;
 }
 
 

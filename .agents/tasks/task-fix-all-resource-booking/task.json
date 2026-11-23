@@ -1,0 +1,7 @@
+{
+  "task_id": "task-fix-all-resource-booking",
+  "task_description": "Fix all known gaps in the Resource Booking system: web missing pages/features and mobile UX improvements. Decomposed into two independent tracks: FEAT-001 (all web fixes) and FEAT-002 (all mobile fixes). They share no source files and can be implemented sequentially without conflicts.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}
